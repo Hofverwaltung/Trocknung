@@ -20,7 +20,7 @@ export default async function LoginPage() {
           <LoginForm />
         ) : (
           <p className="notice bad" style={{ marginTop: "1rem" }}>
-            Die Anmeldung ist noch nicht eingerichtet. Hinterlegen Sie das Geheimnis APP_LOGIN_PASSWORD unter Apps &gt;
+            Die Anmeldung ist noch nicht eingerichtet. Hinterlegen Sie das Geheimnis TROCKNUNG_LOGIN_PASSWORD unter Apps &gt;
             App Secrets.
           </p>
         )}
