@@ -13,7 +13,7 @@ export function LoginForm() {
       className="login-form"
       onSubmit={(event) => {
         event.preventDefault();
-        const password = String(new FormData(event.currentTarget).get("password") ?? "");
+        const password = String(new FormData(event.currentTarget).get("password") ?? "").trim();
         setPending(true);
         setError("");
         void fetch("/api/auth/login", {

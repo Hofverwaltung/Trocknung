@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { POST as ingest } from "@/app/api/readings/route";
+import { POST as login } from "@/app/api/auth/login/route";
 import { GET as exportCsv } from "@/app/api/export/route";
 import { GET as listReadings } from "@/app/api/readings/route";
 import { resetLocalForTests, runWithSchema } from "./db";
@@ -44,6 +45,7 @@ async function sessionRequest(url: string) {
 beforeEach(async () => {
   process.env.TROCKNUNG_INGEST_TOKEN = TOKEN;
   process.env.APP_LOGIN_PASSWORD = "test-login";
+  delete process.env.TROCKNUNG_LOGIN_PASSWORD;
   await resetLocalForTests();
 });
 
@@ -97,5 +99,56 @@ describe("ingest api", () => {
     expect(listed.status).toBe(200);
     const body = (await listed.json()) as { total: number };
     expect(body.total).toBe(2);
+  });
+});
+
+function loginRequest(password: string, proto?: string) {
+  const headers = new Headers({
+    "content-type": "application/json",
+    origin: "http://trocknung.test",
+    "sec-fetch-site": "same-origin",
+  });
+  if (proto) headers.set("x-forwarded-proto", proto);
+  return new Request("http://trocknung.test/api/auth/login", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ password }),
+  });
+}
+
+describe("login api", () => {
+  it("akzeptiert APP_LOGIN_PASSWORD und TROCKNUNG_LOGIN_PASSWORD, auch mit Leerzeichen", async () => {
+    process.env.APP_LOGIN_PASSWORD = "app-secret";
+    process.env.TROCKNUNG_LOGIN_PASSWORD = "trocknung-secret";
+
+    const withApp = await login(loginRequest("  app-secret  "));
+    expect(withApp.status).toBe(200);
+    const withTrocknung = await login(loginRequest("trocknung-secret"));
+    expect(withTrocknung.status).toBe(200);
+
+    const denied = await login(loginRequest("wrong"));
+    expect(denied.status).toBe(401);
+    expect(((await denied.json()) as { error: string }).error).toBe("Passwort ist ungültig.");
+  });
+
+  it("setzt nach dem Login ein Session-Cookie, das die Folgeseite trägt", async () => {
+    process.env.APP_LOGIN_PASSWORD = "app-secret";
+    process.env.TROCKNUNG_LOGIN_PASSWORD = "trocknung-secret";
+
+    const response = await login(loginRequest("trocknung-secret", "https,http"));
+    expect(response.status).toBe(200);
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain("trocknung_session=");
+    expect(cookie).toContain("Path=/");
+    expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("SameSite=Lax");
+    expect(cookie).toContain("Secure");
+    expect(cookie).not.toContain("Domain=");
+
+    const token = cookie.split(";")[0] ?? "";
+    const listed = await listReadings(
+      new Request("http://trocknung.test/api/readings?page=1", { headers: { cookie: token } }),
+    );
+    expect(listed.status).toBe(200);
   });
 });
