@@ -60,12 +60,23 @@ export async function sessionSecret(): Promise<string> {
   return (await runtimeRow()).sessionSecret;
 }
 
+function envLoginPasswords(): string[] {
+  const values = [process.env.APP_LOGIN_PASSWORD, process.env.TROCKNUNG_LOGIN_PASSWORD]
+    .map((value) => value?.trim() ?? "")
+    .filter(Boolean);
+  return [...new Set(values)];
+}
+
+export async function expectedLoginPasswords(): Promise<string[]> {
+  const fromEnv = envLoginPasswords();
+  if (fromEnv.length > 0) return fromEnv;
+  if (published()) return [];
+  const local = (await runtimeRow()).localLoginPassword.trim();
+  return local ? [local] : [];
+}
+
 export async function expectedLoginPassword(): Promise<string> {
-  const fromEnv =
-    process.env.APP_LOGIN_PASSWORD?.trim() || process.env.TROCKNUNG_LOGIN_PASSWORD?.trim() || "";
-  if (fromEnv) return fromEnv;
-  if (published()) return "";
-  return (await runtimeRow()).localLoginPassword;
+  return (await expectedLoginPasswords())[0] ?? "";
 }
 
 export async function expectedIngestToken(): Promise<string> {
@@ -76,7 +87,7 @@ export async function expectedIngestToken(): Promise<string> {
 }
 
 export async function loginConfigured(): Promise<boolean> {
-  return (await expectedLoginPassword()) !== "";
+  return (await expectedLoginPasswords()).length > 0;
 }
 
 export async function ingestConfigured(): Promise<boolean> {
@@ -84,9 +95,15 @@ export async function ingestConfigured(): Promise<boolean> {
 }
 
 export async function passwordMatches(given: string): Promise<boolean> {
-  const expected = await expectedLoginPassword();
-  if (!expected || !given) return false;
-  return safeEqual(given, expected);
+  const candidate = given.trim();
+  if (!candidate) return false;
+  const expected = await expectedLoginPasswords();
+  if (expected.length === 0) return false;
+  let matched = false;
+  for (const password of expected) {
+    matched = safeEqual(candidate, password) || matched;
+  }
+  return matched;
 }
 
 export async function ingestTokenMatches(given: string): Promise<boolean> {
