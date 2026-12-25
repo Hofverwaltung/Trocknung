@@ -43,8 +43,8 @@ async function sessionRequest(url: string) {
 
 beforeEach(async () => {
   process.env.TROCKNUNG_INGEST_TOKEN = TOKEN;
-  process.env.TROCKNUNG_LOGIN_PASSWORD = "test-login";
-  delete process.env.APP_LOGIN_PASSWORD;
+  process.env.APP_LOGIN_PASSWORD = "test-login";
+  delete process.env.TROCKNUNG_LOGIN_PASSWORD;
   await resetLocalForTests();
 });
 

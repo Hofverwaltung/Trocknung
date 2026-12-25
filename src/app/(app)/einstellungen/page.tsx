@@ -121,7 +121,7 @@ EOF`;
           Der Controller sendet das lokale Modbus-JSON per HTTP POST. Die Kopfzeile ist{" "}
           <strong>Authorization: Bearer</strong> oder <strong>X-API-Key</strong> mit dem Geheimnis{" "}
           <strong>TROCKNUNG_INGEST_TOKEN</strong>. Den Wert kopieren Sie aus Apps &gt; App Secrets. Er wird hier nicht
-          angezeigt. Die Oberfläche bleibt hinter dem Passwort TROCKNUNG_LOGIN_PASSWORD.
+          angezeigt. Die Oberfläche bleibt hinter dem Passwort APP_LOGIN_PASSWORD.
         </p>
         <h2 style={{ marginTop: "1rem" }}>Erwartetes JSON</h2>
         <pre>{SAMPLE}</pre>

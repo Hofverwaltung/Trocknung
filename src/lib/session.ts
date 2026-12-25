@@ -62,7 +62,7 @@ export async function sessionSecret(): Promise<string> {
 
 export async function expectedLoginPassword(): Promise<string> {
   const fromEnv =
-    process.env.TROCKNUNG_LOGIN_PASSWORD?.trim() || process.env.APP_LOGIN_PASSWORD?.trim() || "";
+    process.env.APP_LOGIN_PASSWORD?.trim() || process.env.TROCKNUNG_LOGIN_PASSWORD?.trim() || "";
   if (fromEnv) return fromEnv;
   if (published()) return "";
   return (await runtimeRow()).localLoginPassword;
