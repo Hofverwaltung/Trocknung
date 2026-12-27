@@ -1,0 +1,73 @@
+.lm-app {
+  min-height: 100vh;
+  padding: 1rem 1rem 2.5rem;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.lm-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.8rem;
+  align-items: flex-start;
+  margin-bottom: 0.9rem;
+}
+.lm-top h1 { font-size: 1.8rem; }
+.lm-banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.7rem;
+  align-items: flex-start;
+  margin-bottom: 0.9rem;
+}
+.lm-points {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+.lm-points button {
+  min-height: 3.4rem;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: white;
+  font-size: 1.02rem;
+  font-weight: 650;
+  padding: 0.55rem 0.6rem;
+}
+.lm-points button.active {
+  background: #3a2c1e;
+  color: #f7f0e4;
+  border-color: #3a2c1e;
+}
+.lm-moisture {
+  margin-top: 1rem;
+}
+.lm-moisture input {
+  width: 100%;
+  font-size: 2.6rem;
+  text-align: center;
+  padding: 0.7rem 0.6rem;
+  border-radius: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.lm-save {
+  width: 100%;
+  margin-top: 0.9rem;
+  min-height: 3.4rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.lm-toast {
+  margin-top: 0.7rem;
+  text-align: center;
+  font-weight: 700;
+  color: var(--good);
+}
+.lm-list { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.7rem; }
+.lm-item {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.7rem 0.8rem;
+}
+.lm-item strong { font-variant-numeric: tabular-nums; }
+.lm-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
