@@ -1,0 +1,323 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { BarChart, LineChart } from "@/components/charts";
+import { formatEUR, formatEurPerTonne, formatKwh, formatKwhPerTonne, formatTonnes } from "@/lib/format";
+import { formatBerlin } from "@/lib/time";
+
+type Slice = {
+  net_weight_t: number;
+  energy_kwh: number;
+  cost_eur: number | null;
+  kwh_per_t: number | null;
+  eur_per_t: number | null;
+  movement_count: number;
+  event_count?: number;
+};
+
+type Stats = {
+  electricity_price_eur_per_kwh: number | null;
+  overall: {
+    event_count: number;
+    movement_count: number;
+    unmatched_movement_count: number;
+    total_net_weight_t: number;
+    total_energy_kwh: number;
+    total_cost_eur: number | null;
+    kwh_per_t: number | null;
+    eur_per_t: number | null;
+    min_kwh_per_t: number | null;
+    max_kwh_per_t: number | null;
+  };
+  by_direction: { eingang: Slice; ausgang: Slice };
+  by_article: Array<{ article_name: string; total: Slice; eingang: Slice; ausgang: Slice }>;
+  events: Array<{
+    event_key: string;
+    start_at: string | null;
+    end_at: string | null;
+    duration_minutes: number | null;
+    energy_kwh: number;
+    cost_eur: number | null;
+    net_weight_t: number;
+    kwh_per_t: number | null;
+    eur_per_t: number | null;
+    directions: string[];
+    articles: string[];
+    movements: Array<{ id: string; belegnummer: string | null; dokument_id: string | null; article_name: string }>;
+  }>;
+};
+
+function harvestRange(now = new Date()): { from: string; to: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(now);
+  const bag = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  const year = Number(bag.year);
+  const month = Number(bag.month);
+  const startYear = month >= 7 ? year : year - 1;
+  return { from: `${startYear}-07-01T00:00`, to: `${startYear + 1}-07-01T00:00` };
+}
+
+function daysAgoLocal(days: number): string {
+  const date = new Date(Date.now() - days * 24 * 3_600_000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const bag = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${bag.year}-${bag.month}-${bag.day}T${bag.hour}:${bag.minute}`;
+}
+
+export default function StatsPage() {
+  const [preset, setPreset] = useState("alle");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [direction, setDirection] = useState("");
+  const [article, setArticle] = useState("");
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [error, setError] = useState("");
+
+  const query = useMemo(() => {
+    const params = new URLSearchParams();
+    if (from) params.set("from", new Date(from).toISOString());
+    if (to) params.set("to", new Date(to).toISOString());
+    if (direction) params.set("direction", direction);
+    if (article) params.set("article", article);
+    return params;
+  }, [from, to, direction, article]);
+
+  useEffect(() => {
+    void fetch(`/api/stats/energy-per-tonne?${query}`)
+      .then(async (response) => {
+        const body = (await response.json()) as Stats & { error?: string };
+        if (!response.ok) throw new Error(body.error || "Statistik konnte nicht geladen werden.");
+        setStats(body);
+        setError("");
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Statistik konnte nicht geladen werden."));
+  }, [query]);
+
+  const applyPreset = (next: string) => {
+    setPreset(next);
+    if (next === "30tage") {
+      setFrom(daysAgoLocal(30));
+      setTo("");
+      return;
+    }
+    if (next === "erntejahr") {
+      const range = harvestRange();
+      setFrom(range.from);
+      setTo(range.to);
+      return;
+    }
+    setFrom("");
+    setTo("");
+  };
+
+  const empty = !stats || stats.overall.event_count === 0;
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>Stromverbrauch pro Tonne</h1>
+          <p className="lede">kWh/t und €/t aus zugeordneten Stromverbrauchsereignissen, Zeiten in Europe/Berlin.</p>
+        </div>
+        <a className="btn" href={`/api/stats/energy-per-tonne?${query}&format=csv`}>
+          CSV-Export
+        </a>
+      </div>
+      {error ? <p className="notice bad">{error}</p> : null}
+
+      <section className="panel">
+        <div className="tabs" role="tablist">
+          {[
+            ["30tage", "30 Tage"],
+            ["erntejahr", "Erntejahr"],
+            ["alle", "Alle"],
+          ].map(([id, label]) => (
+            <button key={id} className="btn" type="button" aria-selected={preset === id} onClick={() => applyPreset(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="form-grid" style={{ marginTop: "0.8rem" }}>
+          <label>
+            Von
+            <input type="datetime-local" value={from} onChange={(event) => { setPreset("custom"); setFrom(event.target.value); }} />
+          </label>
+          <label>
+            Bis
+            <input type="datetime-local" value={to} onChange={(event) => { setPreset("custom"); setTo(event.target.value); }} />
+          </label>
+          <label>
+            Richtung
+            <select value={direction} onChange={(event) => setDirection(event.target.value)}>
+              <option value="">Alle</option>
+              <option value="eingang">Eingang</option>
+              <option value="ausgang">Ausgang</option>
+            </select>
+          </label>
+          <label>
+            Marktfrucht
+            <input value={article} onChange={(event) => setArticle(event.target.value)} />
+          </label>
+        </div>
+      </section>
+
+      {empty ? (
+        <section className="panel empty">
+          <h2>Noch keine zugeordneten Ereignisse</h2>
+          <p className="lede">
+            Sobald Marktfrucht-Bewegungen mit einem Stromverbrauchsereignis verknüpft sind, erscheinen hier kWh/t und €/t.
+            {stats ? ` Offene Bewegungen in diesem Filter: ${stats.overall.unmatched_movement_count}.` : ""}
+          </p>
+        </section>
+      ) : (
+        <>
+          <div className="kpis">
+            <article className="kpi">
+              <span>Ø Stromverbrauch pro Tonne</span>
+              <b>{formatKwhPerTonne(stats.overall.kwh_per_t)}</b>
+            </article>
+            <article className="kpi">
+              <span>Ø Stromkosten pro Tonne</span>
+              <b>{formatEurPerTonne(stats.overall.eur_per_t)}</b>
+            </article>
+            <article className="kpi">
+              <span>Zugeordnete Tonnage</span>
+              <b>{formatTonnes(stats.overall.total_net_weight_t)}</b>
+            </article>
+            <article className="kpi">
+              <span>Zugeordneter Strom</span>
+              <b>{formatKwh(stats.overall.total_energy_kwh)}</b>
+              <small>{stats.overall.total_cost_eur == null ? "Kein Strompreis hinterlegt" : formatEUR(stats.overall.total_cost_eur)}</small>
+            </article>
+          </div>
+          <p className="muted" style={{ marginBottom: "1rem" }}>
+            Min {formatKwhPerTonne(stats.overall.min_kwh_per_t)} · Max {formatKwhPerTonne(stats.overall.max_kwh_per_t)} ·{" "}
+            {stats.overall.unmatched_movement_count} offene Bewegungen ohne Ereignis
+            {stats.electricity_price_eur_per_kwh == null
+              ? ""
+              : ` · Preis ${formatNumberPrice(stats.electricity_price_eur_per_kwh)}`}
+          </p>
+
+          <div className="status-grid">
+            {(["eingang", "ausgang"] as const).map((key) => (
+              <section className="panel" key={key}>
+                <div className="panel-head">
+                  <h2>{key === "eingang" ? "Eingang" : "Ausgang"}</h2>
+                  <span className="muted">{stats.by_direction[key].event_count ?? 0} Ereignisse</span>
+                </div>
+                <p className="live-power" style={{ fontSize: "1.8rem" }}>
+                  {formatKwhPerTonne(stats.by_direction[key].kwh_per_t)}
+                </p>
+                <p>{formatEurPerTonne(stats.by_direction[key].eur_per_t)}</p>
+                <p className="muted" style={{ marginTop: "0.4rem" }}>
+                  {formatTonnes(stats.by_direction[key].net_weight_t)} · {formatKwh(stats.by_direction[key].energy_kwh)} ·{" "}
+                  {stats.by_direction[key].movement_count} Vorgänge
+                </p>
+              </section>
+            ))}
+          </div>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Nach Marktfrucht</h2>
+            </div>
+            <BarChart
+              points={stats.by_article.map((item) => ({
+                label: item.article_name,
+                value: item.total.kwh_per_t ?? 0,
+              }))}
+            />
+            <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Marktfrucht</th>
+                    <th className="num">Eingang kWh/t</th>
+                    <th className="num">Ausgang kWh/t</th>
+                    <th className="num">Gesamt kWh/t</th>
+                    <th className="num">€/t</th>
+                    <th className="num">Tonnen</th>
+                    <th className="num">kWh</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.by_article.map((item) => (
+                    <tr key={item.article_name}>
+                      <td>{item.article_name}</td>
+                      <td className="num">{formatKwhPerTonne(item.eingang.kwh_per_t)}</td>
+                      <td className="num">{formatKwhPerTonne(item.ausgang.kwh_per_t)}</td>
+                      <td className="num">{formatKwhPerTonne(item.total.kwh_per_t)}</td>
+                      <td className="num">{formatEurPerTonne(item.total.eur_per_t)}</td>
+                      <td className="num">{formatTonnes(item.total.net_weight_t)}</td>
+                      <td className="num">{formatKwh(item.total.energy_kwh)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="panel">
+            <div className="panel-head">
+              <h2>Verlauf nach Stromverbrauchsereignis</h2>
+            </div>
+            <LineChart
+              points={stats.events.map((event) => ({
+                label: event.start_at ? formatBerlin(event.start_at).slice(0, 10) : event.event_key,
+                value: event.kwh_per_t ?? 0,
+              }))}
+            />
+            <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Zeitraum</th>
+                    <th>Marktfrucht</th>
+                    <th>Richtung</th>
+                    <th className="num">Netto</th>
+                    <th className="num">Strom</th>
+                    <th className="num">kWh/t</th>
+                    <th className="num">€/t</th>
+                    <th>Belege</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.events.map((event) => (
+                    <tr key={event.event_key}>
+                      <td>
+                        {event.start_at ? formatBerlin(event.start_at) : "–"}
+                        {event.end_at ? ` – ${formatBerlin(event.end_at)}` : ""}
+                      </td>
+                      <td>{event.articles.join(", ")}</td>
+                      <td>{event.directions.map((item) => (item === "eingang" ? "Eingang" : "Ausgang")).join(", ")}</td>
+                      <td className="num">{formatTonnes(event.net_weight_t)}</td>
+                      <td className="num">{formatKwh(event.energy_kwh)}</td>
+                      <td className="num">{formatKwhPerTonne(event.kwh_per_t)}</td>
+                      <td className="num">{formatEurPerTonne(event.eur_per_t)}</td>
+                      <td>{event.movements.map((item) => item.belegnummer ?? item.dokument_id ?? "–").join(", ")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
+}
+
+function formatNumberPrice(value: number): string {
+  return `${value.toLocaleString("de-DE", { minimumFractionDigits: 3, maximumFractionDigits: 3 })} €/kWh`;
+}

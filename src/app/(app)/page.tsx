@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatAmp, formatEUR, formatHz, formatKwh, formatKw, formatVolt } from "@/lib/format";
+import { formatAmp, formatEUR, formatEurPerTonne, formatHz, formatKwh, formatKwhPerTonne, formatKw, formatTonnes, formatVolt } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
 
 type Overview = {
@@ -27,6 +27,13 @@ type Overview = {
     frequencyHz: number | null;
   };
   consumption: Record<"heute" | "gestern" | "woche" | "monat", { kwh: number; costEur: number | null }>;
+  crops?: {
+    empty: boolean;
+    summary: { total_eingang_t: number; total_ausgang_t: number; saldo_t: number; count: number; matched_count: number };
+    recent: Array<{ id: string; direction: string; article_name: string; net_weight_t: number; occurred_at: string }>;
+    latestEvent: null | { start_at: string; end_at: string; energy_kwh: number };
+    energy?: { kwh_per_t: number | null; eur_per_t: number | null; event_count: number };
+  };
 };
 
 const LABELS = [
@@ -74,6 +81,67 @@ export default function OverviewPage() {
       </div>
       {error ? <p className="notice bad">{error}</p> : null}
       {!data && !error ? <p className="muted">Messwerte werden geladen …</p> : null}
+      {data?.crops ? (
+        <section className="panel" style={{ marginBottom: "1rem" }}>
+          <div className="panel-head">
+            <h2>Marktfrüchte</h2>
+            <div className="actions" style={{ marginTop: 0 }}>
+              <a className="btn" href="/statistik">Statistik kWh/t</a>
+              <a className="btn" href="/marktfruechte">Alle Bewegungen</a>
+            </div>
+          </div>
+          {data.crops.energy ? (
+            <article className="kpi" style={{ marginBottom: "0.8rem" }}>
+              <span>Ø Stromverbrauch pro Tonne (gesamt)</span>
+              <b>{formatKwhPerTonne(data.crops.energy.kwh_per_t)}</b>
+              <small>
+                {formatEurPerTonne(data.crops.energy.eur_per_t)}
+                {data.crops.energy.event_count ? ` · ${data.crops.energy.event_count} Ereignisse` : " · noch keine Zuordnung"}
+              </small>
+            </article>
+          ) : null}
+          {data.crops.empty ? (
+            <p className="lede">Noch keine Marktfrucht-Bewegungen oder Trocknungsereignisse erfasst.</p>
+          ) : (
+            <>
+              <div className="kpis">
+                <article className="kpi">
+                  <span>Eingang 30 Tage</span>
+                  <b>{formatTonnes(data.crops.summary.total_eingang_t)}</b>
+                </article>
+                <article className="kpi">
+                  <span>Ausgang 30 Tage</span>
+                  <b>{formatTonnes(data.crops.summary.total_ausgang_t)}</b>
+                </article>
+                <article className="kpi">
+                  <span>Saldo</span>
+                  <b>{formatTonnes(data.crops.summary.saldo_t)}</b>
+                </article>
+                <article className="kpi">
+                  <span>Zugeordnet</span>
+                  <b>{data.crops.summary.matched_count}</b>
+                </article>
+              </div>
+              {data.crops.latestEvent ? (
+                <p className="muted">
+                  Letztes Stromverbrauchsereignis: {formatBerlin(data.crops.latestEvent.start_at)} ·{" "}
+                  {formatKwh(data.crops.latestEvent.energy_kwh)}
+                </p>
+              ) : null}
+              {data.crops.recent.length > 0 ? (
+                <ul className="event-links">
+                  {data.crops.recent.map((movement) => (
+                    <li key={movement.id}>
+                      {movement.direction === "eingang" ? "Eingang" : "Ausgang"} · {movement.article_name} ·{" "}
+                      {formatTonnes(movement.net_weight_t)} · {formatBerlin(movement.occurred_at)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </>
+          )}
+        </section>
+      ) : null}
       {data?.empty ? (
         <section className="panel empty">
           <h2>Noch keine Messwerte</h2>
