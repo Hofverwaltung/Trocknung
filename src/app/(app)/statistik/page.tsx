@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { BarChart, LineChart } from "@/components/charts";
 import { formatBaselinePower, formatEUR, formatEurPerTonne, formatKwh, formatKwhPerTonne, formatTonnes } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
+import { samplesNear, type MoistureSample } from "@/lib/moisture-ui";
 
 type Slice = {
   net_weight_t: number;
@@ -99,6 +100,7 @@ export default function StatsPage() {
   const [direction, setDirection] = useState("");
   const [article, setArticle] = useState("");
   const [stats, setStats] = useState<Stats | null>(null);
+  const [moisture, setMoisture] = useState<MoistureSample[]>([]);
   const [error, setError] = useState("");
 
   const query = useMemo(() => {
@@ -117,6 +119,12 @@ export default function StatsPage() {
         if (!response.ok) throw new Error(body.error || "Statistik konnte nicht geladen werden.");
         setStats(body);
         setError("");
+        void fetch("/api/moisture-samples?limit=200")
+          .then(async (moistureResponse) => {
+            const moistureBody = (await moistureResponse.json()) as { samples: MoistureSample[] };
+            if (moistureResponse.ok) setMoisture(moistureBody.samples);
+          })
+          .catch(() => undefined);
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Statistik konnte nicht geladen werden."));
   }, [query]);
@@ -152,6 +160,24 @@ export default function StatsPage() {
         </a>
       </div>
       {error ? <p className="notice bad">{error}</p> : null}
+      <section className="panel">
+        <div className="panel-head">
+          <h2>Feuchteproben</h2>
+          <a className="btn" href="/api/moisture-samples?format=csv">CSV-Export</a>
+        </div>
+        {moisture.length === 0 ? (
+          <p className="lede">Noch keine Feuchteproben erfasst.</p>
+        ) : (
+          <ul className="event-links">
+            {moisture.slice(0, 8).map((sample) => (
+              <li key={sample.id}>
+                {formatBerlin(sample.sampled_at)} · {sample.sampling_point} · {String(sample.moisture_percent).replace(".", ",")} %
+                {sample.article_name ? ` · ${sample.article_name}` : ""}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="panel">
         <div className="tabs" role="tablist">
@@ -335,7 +361,17 @@ export default function StatsPage() {
                         <span className="muted"> · Ruhephase vor Ereignis · {formatKwh(event.baseline_energy_kwh)}</span>
                       </td>
                       <td className="num">{formatKwh(event.gross_energy_kwh)}</td>
-                      <td>{event.movements.map((item) => item.belegnummer ?? item.dokument_id ?? "–").join(", ")}</td>
+                      <td>
+                        {event.movements.map((item) => item.belegnummer ?? item.dokument_id ?? "–").join(", ")}
+                        {samplesNear(moisture, [event.start_at, event.end_at]).length > 0 ? (
+                          <div className="muted">
+                            Feuchte{" "}
+                            {samplesNear(moisture, [event.start_at, event.end_at])
+                              .map((sample) => `${String(sample.moisture_percent).replace(".", ",")} % ${sample.sampling_point}`)
+                              .join(" · ")}
+                          </div>
+                        ) : null}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

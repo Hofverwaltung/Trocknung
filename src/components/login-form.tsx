@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-export function LoginForm() {
+export function LoginForm({ nextPath = "/" }: { nextPath?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
@@ -24,7 +24,7 @@ export function LoginForm() {
           .then(async (response) => {
             const data = (await response.json().catch(() => ({}))) as { error?: string };
             if (!response.ok) throw new Error(data.error || "Anmeldung fehlgeschlagen.");
-            router.replace("/");
+            router.replace(nextPath);
             router.refresh();
           })
           .catch((caught: unknown) => {

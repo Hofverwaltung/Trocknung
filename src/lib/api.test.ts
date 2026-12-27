@@ -5,6 +5,8 @@ import { GET as listMovements, POST as saveMovements } from "@/app/api/movements
 import { DELETE as deleteMovement, PATCH as patchMovement } from "@/app/api/movements/[id]/route";
 import { GET as listPowerEvents } from "@/app/api/power-events/route";
 import { GET as energyStats } from "@/app/api/stats/energy-per-tonne/route";
+import { GET as listMoisture, POST as saveMoisture } from "@/app/api/moisture-samples/route";
+import { DELETE as deleteMoisture, PATCH as patchMoisture } from "@/app/api/moisture-samples/[id]/route";
 import { GET as exportCsv } from "@/app/api/export/route";
 import { GET as listReadings } from "@/app/api/readings/route";
 import { resetLocalForTests, runWithSchema } from "./db";
@@ -287,6 +289,39 @@ describe("movements and power events", () => {
     const csv = await energyStats(tokenRequest("http://trocknung.test/api/stats/energy-per-tonne?format=csv", "GET"));
     expect(csv.status).toBe(200);
     expect(await csv.text()).toContain("Netto_kWh_pro_t");
+  });
+});
+
+describe("moisture samples", () => {
+  it("speichert Feuchte mit Komma und erlaubt Korrektur", async () => {
+    const created = await saveMoisture(
+      tokenRequest("http://trocknung.test/api/moisture-samples", "POST", {
+        sampling_point: "Trockner Ausgang",
+        moisture_percent: "14,5",
+        sampled_at: "2026-12-25T10:15:00.000Z",
+        article_name: "Weizen",
+      }),
+    );
+    expect(created.status).toBe(201);
+    const createdBody = (await created.json()) as { sample: { id: string; moisture_percent: number } };
+    expect(createdBody.sample.moisture_percent).toBe(14.5);
+
+    const listed = await listMoisture(tokenRequest("http://trocknung.test/api/moisture-samples?sampling_point=Trockner%20Ausgang", "GET"));
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as { samples: unknown[] }).samples).toHaveLength(1);
+
+    const patched = await patchMoisture(
+      tokenRequest(`http://trocknung.test/api/moisture-samples/${createdBody.sample.id}`, "PATCH", { moisture_percent: "14.2" }),
+      { params: Promise.resolve({ id: createdBody.sample.id }) },
+    );
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { sample: { moisture_percent: number } }).sample.moisture_percent).toBe(14.2);
+
+    const removed = await deleteMoisture(
+      tokenRequest(`http://trocknung.test/api/moisture-samples/${createdBody.sample.id}`, "DELETE"),
+      { params: Promise.resolve({ id: createdBody.sample.id }) },
+    );
+    expect(removed.status).toBe(200);
   });
 });
 

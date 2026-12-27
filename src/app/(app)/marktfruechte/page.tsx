@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { formatBaselinePower, formatEUR, formatKwh, formatKwhPerTonne, formatKw, formatTonnes } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
+import { samplesNear, type MoistureSample } from "@/lib/moisture-ui";
 
 type Movement = {
   id: string;
@@ -107,6 +108,7 @@ export default function CropsPage() {
   const [movements, setMovements] = useState<Movement[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [events, setEvents] = useState<PowerEvent[]>([]);
+  const [moisture, setMoisture] = useState<MoistureSample[]>([]);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState(false);
@@ -135,11 +137,17 @@ export default function CropsPage() {
         if (!response.ok) throw new Error(body.error || "Stromverbrauchsereignisse konnten nicht geladen werden.");
         return body;
       }),
+      fetch("/api/moisture-samples?limit=200").then(async (response) => {
+        const body = (await response.json()) as { samples: MoistureSample[]; error?: string };
+        if (!response.ok) throw new Error(body.error || "Feuchteproben konnten nicht geladen werden.");
+        return body;
+      }),
     ])
-      .then(([movementBody, eventBody]) => {
+      .then(([movementBody, eventBody, moistureBody]) => {
         setMovements(movementBody.movements);
         setSummary(movementBody.summary);
         setEvents(eventBody.events);
+        setMoisture(moistureBody.samples);
         setError("");
       })
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : "Daten konnten nicht geladen werden."));
@@ -417,6 +425,41 @@ export default function CropsPage() {
 
       <section className="panel">
         <div className="panel-head">
+          <h2>Feuchteproben</h2>
+          <a className="btn" href="/api/moisture-samples?format=csv">CSV-Export</a>
+        </div>
+        {moisture.length === 0 ? (
+          <p className="lede">Noch keine Feuchteproben erfasst. <a href="/lagermeister">Lagermeister öffnen</a></p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Zeitpunkt</th>
+                  <th>Probenahmepunkt</th>
+                  <th className="num">Feuchte</th>
+                  <th>Fruchtart</th>
+                  <th>Notiz</th>
+                </tr>
+              </thead>
+              <tbody>
+                {moisture.slice(0, 12).map((sample) => (
+                  <tr key={sample.id}>
+                    <td>{formatBerlin(sample.sampled_at)}</td>
+                    <td>{sample.sampling_point}</td>
+                    <td className="num">{String(sample.moisture_percent).replace(".", ",")} %</td>
+                    <td>{sample.article_name ?? "–"}</td>
+                    <td>{sample.note ?? "–"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
           <h2>Stromverbrauchsereignisse</h2>
           <span className="muted">{events.length} erkannt</span>
         </div>
@@ -440,6 +483,15 @@ export default function CropsPage() {
                     dem Ereignis · abgezogen {formatKwh(event.baseline_energy_kwh)}
                   </div>
                 </p>
+                {samplesNear(moisture, [event.start_at, event.end_at, ...event.linked_movements.map((item) => item.occurred_at)]).length > 0 ? (
+                  <ul className="event-links">
+                    {samplesNear(moisture, [event.start_at, event.end_at, ...event.linked_movements.map((item) => item.occurred_at)]).map((sample) => (
+                      <li key={sample.id}>
+                        Feuchte {String(sample.moisture_percent).replace(".", ",")} % · {sample.sampling_point} · {formatBerlin(sample.sampled_at)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {event.linked_movements.length === 0 ? (
                   <p className="muted" style={{ marginTop: "0.5rem" }}>
                     Keine Marktfrucht zugeordnet.

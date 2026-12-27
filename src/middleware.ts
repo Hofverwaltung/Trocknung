@@ -14,7 +14,9 @@ function isMovementApi(path: string): boolean {
     path === "/api/power-events" ||
     path === "/api/movements" ||
     path.startsWith("/api/movements/") ||
-    path === "/api/stats/energy-per-tonne"
+    path === "/api/stats/energy-per-tonne" ||
+    path === "/api/moisture-samples" ||
+    path.startsWith("/api/moisture-samples/")
   );
 }
 
@@ -23,7 +25,17 @@ function isPublic(request: NextRequest): boolean {
   if (PUBLIC_EXACT.has(path)) return true;
   if (path === "/api/readings" && request.method === "POST") return true;
   if (isMovementApi(path) && hasApiCredential(request)) return true;
-  if (path.startsWith("/_next/") || path === "/icon.svg" || path === "/og.jpg") return true;
+  if (
+    path.startsWith("/_next/") ||
+    path === "/icon.svg" ||
+    path === "/og.jpg" ||
+    path === "/lagermeister-manifest.webmanifest" ||
+    path === "/lagermeister-sw.js" ||
+    path === "/lagermeister-icon-192.png" ||
+    path === "/lagermeister-icon-512.png"
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -42,6 +54,9 @@ export function middleware(request: NextRequest) {
   const login = request.nextUrl.clone();
   login.pathname = "/login";
   login.search = "";
+  if (request.nextUrl.pathname === "/lagermeister" || request.nextUrl.pathname.startsWith("/lagermeister/")) {
+    login.searchParams.set("next", "/lagermeister");
+  }
   return NextResponse.redirect(login);
 }
 
