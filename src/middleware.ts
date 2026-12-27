@@ -3,10 +3,21 @@ import type { NextRequest } from "next/server";
 
 const PUBLIC_EXACT = new Set(["/login", "/api/health", "/api/auth/login", "/api/auth/logout"]);
 
+function hasApiCredential(request: NextRequest): boolean {
+  const authorization = request.headers.get("authorization") ?? "";
+  const apiKey = request.headers.get("x-api-key") ?? "";
+  return /^Bearer\s+\S+/i.test(authorization) || apiKey.trim() !== "";
+}
+
+function isMovementApi(path: string): boolean {
+  return path === "/api/power-events" || path === "/api/movements" || path.startsWith("/api/movements/");
+}
+
 function isPublic(request: NextRequest): boolean {
   const path = request.nextUrl.pathname;
   if (PUBLIC_EXACT.has(path)) return true;
   if (path === "/api/readings" && request.method === "POST") return true;
+  if (isMovementApi(path) && hasApiCredential(request)) return true;
   if (path.startsWith("/_next/") || path === "/icon.svg" || path === "/og.jpg") return true;
   return false;
 }

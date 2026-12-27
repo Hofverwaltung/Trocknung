@@ -8,6 +8,11 @@ export function formatNumber(value: number | null | undefined, digits = 2): stri
   }).format(value);
 }
 
+export function formatTonnes(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, digits)} t`;
+}
+
 export function formatKwh(value: number | null | undefined, digits = 3): string {
   if (value == null || !Number.isFinite(value)) return "–";
   return `${formatNumber(value, digits)} kWh`;

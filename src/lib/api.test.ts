@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { POST as ingest } from "@/app/api/readings/route";
 import { POST as login } from "@/app/api/auth/login/route";
+import { GET as listMovements, POST as saveMovements } from "@/app/api/movements/route";
+import { DELETE as deleteMovement, PATCH as patchMovement } from "@/app/api/movements/[id]/route";
+import { GET as listPowerEvents } from "@/app/api/power-events/route";
 import { GET as exportCsv } from "@/app/api/export/route";
 import { GET as listReadings } from "@/app/api/readings/route";
 import { resetLocalForTests, runWithSchema } from "./db";
@@ -152,3 +155,84 @@ describe("login api", () => {
     expect(listed.status).toBe(200);
   });
 });
+
+function tokenRequest(url: string, method: string, body?: unknown) {
+  return new Request(url, {
+    method,
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      "content-type": "application/json",
+    },
+    body: body == null ? undefined : JSON.stringify(body),
+  });
+}
+
+describe("movements and power events", () => {
+  it("speichert Bewegungen idempotent und liefert die Zusammenfassung", async () => {
+    const payload = {
+      direction: "ausgang",
+      article_name: "Wintergerste",
+      article_number: "8",
+      net_weight_t: 26.1,
+      occurred_at: "2026-07-17T05:01:58.000Z",
+      dokument_id: "10048",
+      source_filename: "WebWaage_3611_10048.pdf",
+      customer_supplier: "Team Agrar / HaGe",
+      vehicle: "OH-MH 1851",
+    };
+    const created = await saveMovements(tokenRequest("http://trocknung.test/api/movements", "POST", payload));
+    expect(created.status).toBe(201);
+    const again = await saveMovements(
+      tokenRequest("http://trocknung.test/api/movements", "POST", {
+        dokument_id: "10048",
+        source_filename: "WebWaage_3611_10048.pdf",
+        net_weight_t: 26.1,
+      }),
+    );
+    expect(again.status).toBe(200);
+    const againBody = (await again.json()) as { movements: Array<{ customer_supplier: string | null; vehicle: string | null }> };
+    expect(againBody.movements[0]?.customer_supplier).toBe("Team Agrar / HaGe");
+    expect(againBody.movements[0]?.vehicle).toBe("OH-MH 1851");
+    const listed = await listMovements(tokenRequest("http://trocknung.test/api/movements?article=Wintergerste", "GET"));
+    expect(listed.status).toBe(200);
+    const body = (await listed.json()) as {
+      movements: Array<{ id: string; dokument_id: string }>;
+      summary: { total_ausgang_t: number; count: number };
+    };
+    expect(body.movements).toHaveLength(1);
+    expect(body.summary.count).toBe(1);
+    expect(body.summary.total_ausgang_t).toBe(26.1);
+
+    const patched = await patchMovement(
+      tokenRequest(`http://trocknung.test/api/movements/${body.movements[0].id}`, "PATCH", {
+        match_note: "Trocknung Halle 1",
+        match_status: "manual",
+      }),
+      { params: Promise.resolve({ id: body.movements[0].id }) },
+    );
+    expect(patched.status).toBe(200);
+
+    const removed = await deleteMovement(tokenRequest(`http://trocknung.test/api/movements/${body.movements[0].id}`, "DELETE"), {
+      params: Promise.resolve({ id: body.movements[0].id }),
+    });
+    expect(removed.status).toBe(200);
+  });
+
+  it("erkennt Stromverbrauchsereignisse aus LeistungsMesswerten", async () => {
+    await ingest(ingestRequest({ ...sample, recorded_at: "2026-12-25T10:00:00.000Z", power_kw: 0.2, energy_kwh: 100 }, TOKEN));
+    await ingest(ingestRequest({ ...sample, recorded_at: "2026-12-25T10:10:00.000Z", power_kw: 12.4, energy_kwh: 102 }, TOKEN));
+    await ingest(ingestRequest({ ...sample, recorded_at: "2026-12-25T10:20:00.000Z", power_kw: 0.4, energy_kwh: 103 }, TOKEN));
+    await ingest(ingestRequest({ ...sample, recorded_at: "2026-12-25T10:40:00.000Z", power_kw: 11.1, energy_kwh: 106 }, TOKEN));
+    await ingest(ingestRequest({ ...sample, recorded_at: "2026-12-25T11:20:00.000Z", power_kw: 0.1, energy_kwh: 106.2 }, TOKEN));
+
+    const response = await listPowerEvents(
+      tokenRequest("http://trocknung.test/api/power-events?min_kw=1&gap_minutes=30", "GET"),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { events: Array<{ energy_kwh: number; peak_power_kw: number; reading_count: number }> };
+    expect(body.events).toHaveLength(1);
+    expect(body.events[0].peak_power_kw).toBe(12.4);
+    expect(body.events[0].energy_kwh).toBeGreaterThan(0);
+  });
+});
+
