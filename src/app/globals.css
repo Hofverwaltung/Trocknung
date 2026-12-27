@@ -102,6 +102,13 @@ pre {
   overflow: auto; font-size: 0.82rem; line-height: 1.4;
 }
 .pager { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.8rem; }
+.event-card { border: 1px solid var(--line); border-radius: 14px; padding: 0.9rem; background: #fffdf9; }
+.event-links { margin: 0.55rem 0 0; padding-left: 1.1rem; }
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(42, 36, 28, 0.45); display: grid; place-items: center;
+  padding: 1rem; z-index: 20;
+}
+.modal { width: min(760px, 100%); max-height: 90vh; overflow: auto; }
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; }
