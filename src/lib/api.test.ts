@@ -4,6 +4,7 @@ import { POST as login } from "@/app/api/auth/login/route";
 import { GET as listMovements, POST as saveMovements } from "@/app/api/movements/route";
 import { DELETE as deleteMovement, PATCH as patchMovement } from "@/app/api/movements/[id]/route";
 import { GET as listPowerEvents } from "@/app/api/power-events/route";
+import { GET as energyStats } from "@/app/api/stats/energy-per-tonne/route";
 import { GET as exportCsv } from "@/app/api/export/route";
 import { GET as listReadings } from "@/app/api/readings/route";
 import { resetLocalForTests, runWithSchema } from "./db";
@@ -233,6 +234,47 @@ describe("movements and power events", () => {
     expect(body.events).toHaveLength(1);
     expect(body.events[0].peak_power_kw).toBe(12.4);
     expect(body.events[0].energy_kwh).toBeGreaterThan(0);
+  });
+
+  it("berechnet kWh/t ohne doppelte Ereignisenergie", async () => {
+    await saveMovements(
+      tokenRequest("http://trocknung.test/api/movements", "POST", {
+        movements: [
+          {
+            direction: "eingang",
+            article_name: "Wintergerste",
+            net_weight_t: 10,
+            occurred_at: "2026-07-17T05:10:00.000Z",
+            dokument_id: "s1",
+            match_status: "matched",
+            power_event_start: "2026-07-17T05:00:00.000Z",
+            power_event_end: "2026-07-17T08:00:00.000Z",
+            power_event_energy_kwh: 120,
+          },
+          {
+            direction: "eingang",
+            article_name: "Wintergerste",
+            net_weight_t: 20,
+            occurred_at: "2026-07-17T06:10:00.000Z",
+            dokument_id: "s2",
+            match_status: "matched",
+            power_event_start: "2026-07-17T05:00:00.000Z",
+            power_event_end: "2026-07-17T08:00:00.000Z",
+            power_event_energy_kwh: 120,
+          },
+        ],
+      }),
+    );
+    const response = await energyStats(tokenRequest("http://trocknung.test/api/stats/energy-per-tonne", "GET"));
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { overall: { total_energy_kwh: number; kwh_per_t: number; event_count: number } };
+    expect(body.overall.event_count).toBe(1);
+    expect(body.overall.total_energy_kwh).toBe(120);
+    expect(body.overall.kwh_per_t).toBe(4);
+
+    const csv = await energyStats(tokenRequest("http://trocknung.test/api/stats/energy-per-tonne?format=csv", "GET"));
+    expect(csv.status).toBe(200);
+    expect(await csv.text()).toContain("kWh_pro_t");
   });
 });
 

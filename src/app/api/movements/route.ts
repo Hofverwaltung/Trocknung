@@ -1,5 +1,7 @@
 import { withUserOrIngest, json } from "@/lib/guard";
 import { listMovements, movementsToCsv, summarizeMovements, upsertMovement } from "@/lib/movements";
+import { computeEnergyPerTonne } from "@/lib/energy-stats";
+import { sql } from "@/lib/db";
 import { formatBerlin, parseIso } from "@/lib/time";
 import { HttpError, readJson } from "@/lib/http";
 
@@ -27,7 +29,26 @@ export async function GET(request: Request) {
         },
       });
     }
-    return json({ movements, summary: summarizeMovements(movements) });
+    const priceRows = await sql<{ price_eur_per_kwh: string | number | null }>(
+      "select price_eur_per_kwh from app_settings where id = 1",
+    );
+    const price = priceRows[0]?.price_eur_per_kwh == null ? null : Number(priceRows[0].price_eur_per_kwh);
+    const energy = computeEnergyPerTonne(movements, price != null && Number.isFinite(price) ? price : null, {
+      direction: url.searchParams.get("direction"),
+      article: url.searchParams.get("article"),
+    });
+    const ratios = new Map(
+      energy.events.flatMap((event) => event.movements.map((movement) => [movement.id, movement] as const)),
+    );
+    return json({
+      movements: movements.map((movement) => ({
+        ...movement,
+        kwh_per_t: ratios.get(movement.id)?.kwh_per_t ?? null,
+        eur_per_t: ratios.get(movement.id)?.eur_per_t ?? null,
+        allocated_energy_kwh: ratios.get(movement.id)?.allocated_energy_kwh ?? null,
+      })),
+      summary: { ...summarizeMovements(movements), energy_per_tonne: energy.overall },
+    });
   });
 }
 

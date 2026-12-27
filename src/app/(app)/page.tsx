@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { formatAmp, formatEUR, formatHz, formatKwh, formatKw, formatTonnes, formatVolt } from "@/lib/format";
+import { formatAmp, formatEUR, formatEurPerTonne, formatHz, formatKwh, formatKwhPerTonne, formatKw, formatTonnes, formatVolt } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
 
 type Overview = {
@@ -32,6 +32,7 @@ type Overview = {
     summary: { total_eingang_t: number; total_ausgang_t: number; saldo_t: number; count: number; matched_count: number };
     recent: Array<{ id: string; direction: string; article_name: string; net_weight_t: number; occurred_at: string }>;
     latestEvent: null | { start_at: string; end_at: string; energy_kwh: number };
+    energy?: { kwh_per_t: number | null; eur_per_t: number | null; event_count: number };
   };
 };
 
@@ -84,10 +85,21 @@ export default function OverviewPage() {
         <section className="panel" style={{ marginBottom: "1rem" }}>
           <div className="panel-head">
             <h2>Marktfrüchte</h2>
-            <a className="btn" href="/marktfruechte">
-              Alle Bewegungen
-            </a>
+            <div className="actions" style={{ marginTop: 0 }}>
+              <a className="btn" href="/statistik">Statistik kWh/t</a>
+              <a className="btn" href="/marktfruechte">Alle Bewegungen</a>
+            </div>
           </div>
+          {data.crops.energy ? (
+            <article className="kpi" style={{ marginBottom: "0.8rem" }}>
+              <span>Ø Stromverbrauch pro Tonne (gesamt)</span>
+              <b>{formatKwhPerTonne(data.crops.energy.kwh_per_t)}</b>
+              <small>
+                {formatEurPerTonne(data.crops.energy.eur_per_t)}
+                {data.crops.energy.event_count ? ` · ${data.crops.energy.event_count} Ereignisse` : " · noch keine Zuordnung"}
+              </small>
+            </article>
+          ) : null}
           {data.crops.empty ? (
             <p className="lede">Noch keine Marktfrucht-Bewegungen oder Trocknungsereignisse erfasst.</p>
           ) : (

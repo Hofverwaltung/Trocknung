@@ -23,6 +23,16 @@ export function formatKw(value: number | null | undefined): string {
   return `${formatNumber(value, 3)} kW`;
 }
 
+export function formatKwhPerTonne(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, 3)} kWh/t`;
+}
+
+export function formatEurPerTonne(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, 3)} €/t`;
+}
+
 export function formatEUR(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "–";
   return euro.format(value);

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sql, withTx } from "./db";
 import { consumptionDelta, costEur, finiteNumber, resolveEnergyKwh, round3 } from "./energy";
 import { detectPowerEvents, listMovements, summarizeMovements } from "./movements";
+import { loadEnergyPerTonne } from "./energy-stats";
 import { HttpError } from "./http";
 import { num } from "./format";
 import {
@@ -288,6 +289,7 @@ async function cropOverview(now: Date) {
     summary: summarizeMovements(movements),
     recent: movements.slice(0, 5),
     latestEvent: events.at(-1) ?? null,
+    energy: (await loadEnergyPerTonne({})).overall,
   };
 }
 

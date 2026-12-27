@@ -10,7 +10,12 @@ function hasApiCredential(request: NextRequest): boolean {
 }
 
 function isMovementApi(path: string): boolean {
-  return path === "/api/power-events" || path === "/api/movements" || path.startsWith("/api/movements/");
+  return (
+    path === "/api/power-events" ||
+    path === "/api/movements" ||
+    path.startsWith("/api/movements/") ||
+    path === "/api/stats/energy-per-tonne"
+  );
 }
 
 function isPublic(request: NextRequest): boolean {
