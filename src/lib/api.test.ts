@@ -230,10 +230,22 @@ describe("movements and power events", () => {
       tokenRequest("http://trocknung.test/api/power-events?min_kw=1&gap_minutes=30", "GET"),
     );
     expect(response.status).toBe(200);
-    const body = (await response.json()) as { events: Array<{ energy_kwh: number; peak_power_kw: number; reading_count: number }> };
+    const body = (await response.json()) as {
+      events: Array<{
+        energy_kwh: number;
+        peak_power_kw: number;
+        reading_count: number;
+        baseline_power_kw: number;
+        baseline_reading_count: number;
+        net_energy_kwh: number;
+      }>;
+    };
     expect(body.events).toHaveLength(1);
     expect(body.events[0].peak_power_kw).toBe(12.4);
     expect(body.events[0].energy_kwh).toBeGreaterThan(0);
+    expect(body.events[0].baseline_reading_count).toBeGreaterThan(0);
+    expect(body.events[0].baseline_power_kw).toBeGreaterThan(0);
+    expect(body.events[0].net_energy_kwh).toBeLessThanOrEqual(body.events[0].energy_kwh);
   });
 
   it("berechnet kWh/t ohne doppelte Ereignisenergie", async () => {
@@ -274,7 +286,7 @@ describe("movements and power events", () => {
 
     const csv = await energyStats(tokenRequest("http://trocknung.test/api/stats/energy-per-tonne?format=csv", "GET"));
     expect(csv.status).toBe(200);
-    expect(await csv.text()).toContain("kWh_pro_t");
+    expect(await csv.text()).toContain("Netto_kWh_pro_t");
   });
 });
 

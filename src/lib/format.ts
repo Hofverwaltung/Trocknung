@@ -23,6 +23,12 @@ export function formatKw(value: number | null | undefined): string {
   return `${formatNumber(value, 3)} kW`;
 }
 
+export function formatBaselinePower(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  if (Math.abs(value) < 1) return `${formatNumber(value * 1000, 0)} W`;
+  return `${formatNumber(value, 3)} kW`;
+}
+
 export function formatKwhPerTonne(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "–";
   return `${formatNumber(value, 3)} kWh/t`;

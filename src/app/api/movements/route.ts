@@ -1,6 +1,6 @@
 import { withUserOrIngest, json } from "@/lib/guard";
 import { listMovements, movementsToCsv, summarizeMovements, upsertMovement } from "@/lib/movements";
-import { computeEnergyPerTonne } from "@/lib/energy-stats";
+import { computeEnergyPerTonne, loadEventCorrections } from "@/lib/energy-stats";
 import { sql } from "@/lib/db";
 import { formatBerlin, parseIso } from "@/lib/time";
 import { HttpError, readJson } from "@/lib/http";
@@ -33,10 +33,16 @@ export async function GET(request: Request) {
       "select price_eur_per_kwh from app_settings where id = 1",
     );
     const price = priceRows[0]?.price_eur_per_kwh == null ? null : Number(priceRows[0].price_eur_per_kwh);
-    const energy = computeEnergyPerTonne(movements, price != null && Number.isFinite(price) ? price : null, {
-      direction: url.searchParams.get("direction"),
-      article: url.searchParams.get("article"),
-    });
+    const priced = price != null && Number.isFinite(price) ? price : null;
+    const energy = computeEnergyPerTonne(
+      movements,
+      priced,
+      {
+        direction: url.searchParams.get("direction"),
+        article: url.searchParams.get("article"),
+      },
+      await loadEventCorrections(movements, priced),
+    );
     const ratios = new Map(
       energy.events.flatMap((event) => event.movements.map((movement) => [movement.id, movement] as const)),
     );
@@ -46,6 +52,14 @@ export async function GET(request: Request) {
         kwh_per_t: ratios.get(movement.id)?.kwh_per_t ?? null,
         eur_per_t: ratios.get(movement.id)?.eur_per_t ?? null,
         allocated_energy_kwh: ratios.get(movement.id)?.allocated_energy_kwh ?? null,
+        allocated_net_energy_kwh: ratios.get(movement.id)?.allocated_net_energy_kwh ?? null,
+        gross_kwh_per_t: ratios.get(movement.id)?.gross_kwh_per_t ?? null,
+        gross_eur_per_t: ratios.get(movement.id)?.gross_eur_per_t ?? null,
+        net_kwh_per_t: ratios.get(movement.id)?.net_kwh_per_t ?? null,
+        net_eur_per_t: ratios.get(movement.id)?.net_eur_per_t ?? null,
+        net_energy_kwh: ratios.get(movement.id)?.allocated_net_energy_kwh ?? null,
+        baseline_power_kw: ratios.get(movement.id)?.baseline_power_kw ?? null,
+        baseline_energy_kwh: ratios.get(movement.id)?.baseline_energy_kwh ?? null,
       })),
       summary: { ...summarizeMovements(movements), energy_per_tonne: energy.overall },
     });

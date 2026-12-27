@@ -5,6 +5,7 @@ import { HttpError } from "./http";
 import { num } from "./format";
 import { parseBerlinStamp } from "./webwaage";
 import { parseIso, parseWhen } from "./time";
+import { correctionForWindow, type PowerSample } from "./baseline";
 
 type Row = Record<string, unknown>;
 
@@ -54,6 +55,11 @@ export type PowerEvent = {
   estimated_cost_eur: number | null;
   reading_count: number;
   linked_movements: CropMovement[];
+  baseline_power_kw: number;
+  baseline_reading_count: number;
+  baseline_energy_kwh: number;
+  net_energy_kwh: number;
+  net_estimated_cost_eur: number | null;
 };
 
 const COLUMNS = `id, direction, article_name, article_number, net_weight_t, occurred_at,
@@ -454,26 +460,15 @@ export async function detectPowerEvents(options: {
   gapMinutes: number;
   linkWindowMinutes: number;
 }): Promise<PowerEvent[]> {
-  const params: unknown[] = [];
-  const clauses: string[] = [];
-  if (options.from) {
-    params.push(new Date(options.from.getTime() - options.gapMinutes * 60_000).toISOString());
-    clauses.push(`recorded_at >= $${params.length}`);
-  }
-  if (options.to) {
-    params.push(new Date(options.to.getTime() + options.gapMinutes * 60_000).toISOString());
-    clauses.push(`recorded_at < $${params.length}`);
-  }
-  const where = clauses.length ? `where ${clauses.join(" and ")}` : "";
   const rows = await sql<PowerReading>(
-    `select recorded_at, power_kw, delta_kwh from readings ${where} order by recorded_at asc, created_at asc, id asc`,
-    params,
+    `select recorded_at, power_kw, delta_kwh from readings order by recorded_at asc, created_at asc, id asc`,
   );
   const readings = rows.map((row) => ({
     at: new Date(row.recorded_at),
     powerKw: row.power_kw == null ? null : Number(row.power_kw),
     deltaKwh: Number(row.delta_kwh),
   }));
+  const samples: PowerSample[] = readings.map((reading) => ({ at: reading.at, powerKw: reading.powerKw }));
   const gapMs = options.gapMinutes * 60_000;
   const events: Array<{ start: Date; end: Date; energy: number; peak: number; count: number }> = [];
   let index = 0;
@@ -527,15 +522,21 @@ export async function detectPowerEvents(options: {
     to: options.to ? new Date(options.to.getTime() + options.linkWindowMinutes * 60_000) : null,
   });
   const windowMs = options.linkWindowMinutes * 60_000;
+  const priced = price != null && Number.isFinite(price) ? price : null;
   return events
-    .filter((event) => {
-      if (options.from && event.end < options.from) return false;
-      if (options.to && event.start >= options.to) return false;
-      return true;
-    })
-    .map((event) => {
+    .map((event, index) => {
       const durationMinutes = Math.max(0, Math.round((event.end.getTime() - event.start.getTime()) / 60_000));
       const hours = durationMinutes / 60;
+      const previousEnd = index > 0 ? events[index - 1]?.end ?? null : null;
+      const correction = correctionForWindow(
+        samples,
+        event.start,
+        previousEnd,
+        durationMinutes,
+        event.energy,
+        options.minKw,
+        priced,
+      );
       return {
         event_key: `pe_${event.start.toISOString()}`,
         start_at: event.start.toISOString(),
@@ -544,11 +545,27 @@ export async function detectPowerEvents(options: {
         energy_kwh: event.energy,
         peak_power_kw: round3(event.peak),
         avg_power_kw: hours > 0 ? round3(event.energy / hours) : round3(event.peak),
-        estimated_cost_eur: costEur(event.energy, price != null && Number.isFinite(price) ? price : null),
+        estimated_cost_eur: costEur(event.energy, priced),
         reading_count: event.count,
         linked_movements: movements.filter((movement) => overlaps(movement, event.start, event.end, windowMs)),
+        ...correction,
       };
+    })
+    .filter((event) => {
+      if (options.from && new Date(event.end_at) < options.from) return false;
+      if (options.to && new Date(event.start_at) >= options.to) return false;
+      return true;
     });
+}
+
+export async function loadPowerSamples(): Promise<PowerSample[]> {
+  const rows = await sql<PowerReading>(
+    `select recorded_at, power_kw, delta_kwh from readings order by recorded_at asc, created_at asc, id asc`,
+  );
+  return rows.map((row) => ({
+    at: new Date(row.recorded_at),
+    powerKw: row.power_kw == null ? null : Number(row.power_kw),
+  }));
 }
 
 export function movementsToCsv(rows: CropMovement[], formatTime: (iso: string) => string): string {

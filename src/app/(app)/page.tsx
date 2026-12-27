@@ -32,7 +32,13 @@ type Overview = {
     summary: { total_eingang_t: number; total_ausgang_t: number; saldo_t: number; count: number; matched_count: number };
     recent: Array<{ id: string; direction: string; article_name: string; net_weight_t: number; occurred_at: string }>;
     latestEvent: null | { start_at: string; end_at: string; energy_kwh: number };
-    energy?: { kwh_per_t: number | null; eur_per_t: number | null; event_count: number };
+    energy?: {
+      kwh_per_t: number | null;
+      eur_per_t: number | null;
+      net_kwh_per_t?: number | null;
+      net_eur_per_t?: number | null;
+      event_count: number;
+    };
   };
 };
 
@@ -93,9 +99,9 @@ export default function OverviewPage() {
           {data.crops.energy ? (
             <article className="kpi" style={{ marginBottom: "0.8rem" }}>
               <span>Ø Stromverbrauch pro Tonne (gesamt)</span>
-              <b>{formatKwhPerTonne(data.crops.energy.kwh_per_t)}</b>
+              <b>{formatKwhPerTonne(data.crops.energy.net_kwh_per_t ?? data.crops.energy.kwh_per_t)}</b>
               <small>
-                {formatEurPerTonne(data.crops.energy.eur_per_t)}
+                {formatEurPerTonne(data.crops.energy.net_eur_per_t ?? data.crops.energy.eur_per_t)} ohne Ruhestrom
                 {data.crops.energy.event_count ? ` · ${data.crops.energy.event_count} Ereignisse` : " · noch keine Zuordnung"}
               </small>
             </article>

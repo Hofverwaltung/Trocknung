@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { BarChart, LineChart } from "@/components/charts";
-import { formatEUR, formatEurPerTonne, formatKwh, formatKwhPerTonne, formatTonnes } from "@/lib/format";
+import { formatBaselinePower, formatEUR, formatEurPerTonne, formatKwh, formatKwhPerTonne, formatTonnes } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
 
 type Slice = {
@@ -13,6 +13,11 @@ type Slice = {
   eur_per_t: number | null;
   movement_count: number;
   event_count?: number;
+  gross_energy_kwh: number;
+  net_energy_kwh: number;
+  net_kwh_per_t: number | null;
+  net_eur_per_t: number | null;
+  baseline_energy_kwh: number;
 };
 
 type Stats = {
@@ -28,6 +33,12 @@ type Stats = {
     eur_per_t: number | null;
     min_kwh_per_t: number | null;
     max_kwh_per_t: number | null;
+    net_energy_kwh: number;
+    net_cost_eur: number | null;
+    net_kwh_per_t: number | null;
+    net_eur_per_t: number | null;
+    gross_energy_kwh: number;
+    baseline_energy_kwh: number;
   };
   by_direction: { eingang: Slice; ausgang: Slice };
   by_article: Array<{ article_name: string; total: Slice; eingang: Slice; ausgang: Slice }>;
@@ -41,6 +52,12 @@ type Stats = {
     net_weight_t: number;
     kwh_per_t: number | null;
     eur_per_t: number | null;
+    net_energy_kwh: number;
+    net_kwh_per_t: number | null;
+    net_eur_per_t: number | null;
+    baseline_power_kw: number;
+    baseline_energy_kwh: number;
+    gross_energy_kwh: number;
     directions: string[];
     articles: string[];
     movements: Array<{ id: string; belegnummer: string | null; dokument_id: string | null; article_name: string }>;
@@ -185,11 +202,13 @@ export default function StatsPage() {
           <div className="kpis">
             <article className="kpi">
               <span>Ø Stromverbrauch pro Tonne</span>
-              <b>{formatKwhPerTonne(stats.overall.kwh_per_t)}</b>
+              <b>{formatKwhPerTonne(stats.overall.net_kwh_per_t)}</b>
+              <small>ohne Ruhestrom · brutto {formatKwhPerTonne(stats.overall.kwh_per_t)}</small>
             </article>
             <article className="kpi">
               <span>Ø Stromkosten pro Tonne</span>
-              <b>{formatEurPerTonne(stats.overall.eur_per_t)}</b>
+              <b>{formatEurPerTonne(stats.overall.net_eur_per_t)}</b>
+              <small>ohne Ruhestrom · brutto {formatEurPerTonne(stats.overall.eur_per_t)}</small>
             </article>
             <article className="kpi">
               <span>Zugeordnete Tonnage</span>
@@ -197,8 +216,11 @@ export default function StatsPage() {
             </article>
             <article className="kpi">
               <span>Zugeordneter Strom</span>
-              <b>{formatKwh(stats.overall.total_energy_kwh)}</b>
-              <small>{stats.overall.total_cost_eur == null ? "Kein Strompreis hinterlegt" : formatEUR(stats.overall.total_cost_eur)}</small>
+              <b>{formatKwh(stats.overall.net_energy_kwh)}</b>
+              <small>
+                ohne Ruhestrom · brutto {formatKwh(stats.overall.gross_energy_kwh)} · Grundlast {formatKwh(stats.overall.baseline_energy_kwh)}
+                {stats.overall.net_cost_eur == null ? "" : ` · ${formatEUR(stats.overall.net_cost_eur)}`}
+              </small>
             </article>
           </div>
           <p className="muted" style={{ marginBottom: "1rem" }}>
@@ -217,12 +239,12 @@ export default function StatsPage() {
                   <span className="muted">{stats.by_direction[key].event_count ?? 0} Ereignisse</span>
                 </div>
                 <p className="live-power" style={{ fontSize: "1.8rem" }}>
-                  {formatKwhPerTonne(stats.by_direction[key].kwh_per_t)}
+                  {formatKwhPerTonne(stats.by_direction[key].net_kwh_per_t)}
                 </p>
-                <p>{formatEurPerTonne(stats.by_direction[key].eur_per_t)}</p>
+                <p>{formatEurPerTonne(stats.by_direction[key].net_eur_per_t)}</p>
                 <p className="muted" style={{ marginTop: "0.4rem" }}>
-                  {formatTonnes(stats.by_direction[key].net_weight_t)} · {formatKwh(stats.by_direction[key].energy_kwh)} ·{" "}
-                  {stats.by_direction[key].movement_count} Vorgänge
+                  {formatTonnes(stats.by_direction[key].net_weight_t)} · netto {formatKwh(stats.by_direction[key].net_energy_kwh)} · brutto{" "}
+                  {formatKwh(stats.by_direction[key].gross_energy_kwh)} · {stats.by_direction[key].movement_count} Vorgänge
                 </p>
               </section>
             ))}
@@ -235,7 +257,7 @@ export default function StatsPage() {
             <BarChart
               points={stats.by_article.map((item) => ({
                 label: item.article_name,
-                value: item.total.kwh_per_t ?? 0,
+                value: item.total.net_kwh_per_t ?? 0,
               }))}
             />
             <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
@@ -248,19 +270,19 @@ export default function StatsPage() {
                     <th className="num">Gesamt kWh/t</th>
                     <th className="num">€/t</th>
                     <th className="num">Tonnen</th>
-                    <th className="num">kWh</th>
+                    <th className="num">Netto kWh</th>
                   </tr>
                 </thead>
                 <tbody>
                   {stats.by_article.map((item) => (
                     <tr key={item.article_name}>
                       <td>{item.article_name}</td>
-                      <td className="num">{formatKwhPerTonne(item.eingang.kwh_per_t)}</td>
-                      <td className="num">{formatKwhPerTonne(item.ausgang.kwh_per_t)}</td>
-                      <td className="num">{formatKwhPerTonne(item.total.kwh_per_t)}</td>
-                      <td className="num">{formatEurPerTonne(item.total.eur_per_t)}</td>
+                      <td className="num">{formatKwhPerTonne(item.eingang.net_kwh_per_t)}</td>
+                      <td className="num">{formatKwhPerTonne(item.ausgang.net_kwh_per_t)}</td>
+                      <td className="num">{formatKwhPerTonne(item.total.net_kwh_per_t)}</td>
+                      <td className="num">{formatEurPerTonne(item.total.net_eur_per_t)}</td>
                       <td className="num">{formatTonnes(item.total.net_weight_t)}</td>
-                      <td className="num">{formatKwh(item.total.energy_kwh)}</td>
+                      <td className="num">{formatKwh(item.total.net_energy_kwh)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -275,7 +297,7 @@ export default function StatsPage() {
             <LineChart
               points={stats.events.map((event) => ({
                 label: event.start_at ? formatBerlin(event.start_at).slice(0, 10) : event.event_key,
-                value: event.kwh_per_t ?? 0,
+                value: event.net_kwh_per_t ?? 0,
               }))}
             />
             <div className="table-wrap" style={{ marginTop: "0.8rem" }}>
@@ -286,9 +308,12 @@ export default function StatsPage() {
                     <th>Marktfrucht</th>
                     <th>Richtung</th>
                     <th className="num">Netto</th>
-                    <th className="num">Strom</th>
+                    <th className="num">Menge</th>
+                    <th className="num">Netto kWh</th>
                     <th className="num">kWh/t</th>
                     <th className="num">€/t</th>
+                    <th>Grundlast</th>
+                    <th className="num">Brutto kWh</th>
                     <th>Belege</th>
                   </tr>
                 </thead>
@@ -302,9 +327,14 @@ export default function StatsPage() {
                       <td>{event.articles.join(", ")}</td>
                       <td>{event.directions.map((item) => (item === "eingang" ? "Eingang" : "Ausgang")).join(", ")}</td>
                       <td className="num">{formatTonnes(event.net_weight_t)}</td>
-                      <td className="num">{formatKwh(event.energy_kwh)}</td>
-                      <td className="num">{formatKwhPerTonne(event.kwh_per_t)}</td>
-                      <td className="num">{formatEurPerTonne(event.eur_per_t)}</td>
+                      <td className="num">{formatKwh(event.net_energy_kwh)}</td>
+                      <td className="num">{formatKwhPerTonne(event.net_kwh_per_t)}</td>
+                      <td className="num">{formatEurPerTonne(event.net_eur_per_t)}</td>
+                      <td>
+                        {formatBaselinePower(event.baseline_power_kw)}
+                        <span className="muted"> · Ruhephase vor Ereignis · {formatKwh(event.baseline_energy_kwh)}</span>
+                      </td>
+                      <td className="num">{formatKwh(event.gross_energy_kwh)}</td>
                       <td>{event.movements.map((item) => item.belegnummer ?? item.dokument_id ?? "–").join(", ")}</td>
                     </tr>
                   ))}

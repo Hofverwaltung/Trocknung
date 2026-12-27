@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { formatEUR, formatKwh, formatKw, formatTonnes } from "@/lib/format";
+import { formatBaselinePower, formatEUR, formatKwh, formatKwhPerTonne, formatKw, formatTonnes } from "@/lib/format";
 import { formatBerlin } from "@/lib/time";
 
 type Movement = {
@@ -32,6 +32,10 @@ type Movement = {
   second_weight_t: number | null;
   source_filename: string | null;
   source_path: string | null;
+  net_energy_kwh?: number | null;
+  net_kwh_per_t?: number | null;
+  baseline_power_kw?: number | null;
+  baseline_energy_kwh?: number | null;
 };
 
 type Summary = {
@@ -54,6 +58,10 @@ type PowerEvent = {
   estimated_cost_eur: number | null;
   reading_count: number;
   linked_movements: Movement[];
+  baseline_power_kw: number;
+  baseline_energy_kwh: number;
+  net_energy_kwh: number;
+  net_estimated_cost_eur: number | null;
 };
 
 const emptyForm = {
@@ -377,9 +385,17 @@ export default function CropsPage() {
                       {movement.belegnummer ?? "–"} / {movement.vorgangs_nr ?? "–"}
                     </td>
                     <td>
-                      {movement.power_event_start
-                        ? `${formatBerlin(movement.power_event_start)} · ${formatKwh(movement.power_event_energy_kwh)}`
-                        : "Kein Ereignis"}
+                      {movement.power_event_start ? (
+                        <>
+                          {formatBerlin(movement.power_event_start)} · netto {formatKwh(movement.net_energy_kwh ?? movement.power_event_energy_kwh)}
+                          <div className="muted">
+                            brutto {formatKwh(movement.power_event_energy_kwh)} · Grundlast {formatBaselinePower(movement.baseline_power_kw)} ·{" "}
+                            {formatKwhPerTonne(movement.net_kwh_per_t)}
+                          </div>
+                        </>
+                      ) : (
+                        "Kein Ereignis"
+                      )}
                     </td>
                     <td>
                       <div className="actions" style={{ marginTop: 0 }}>
@@ -417,8 +433,12 @@ export default function CropsPage() {
                   <span className="muted">{event.duration_minutes} min</span>
                 </div>
                 <p>
-                  Verbrauch <strong>{formatKwh(event.energy_kwh)}</strong> · Peak {formatKw(event.peak_power_kw)} ·{" "}
-                  {event.estimated_cost_eur == null ? "Kein Strompreis hinterlegt" : formatEUR(event.estimated_cost_eur)}
+                  Netto <strong>{formatKwh(event.net_energy_kwh)}</strong> ohne Ruhestrom · Peak {formatKw(event.peak_power_kw)} ·{" "}
+                  {event.net_estimated_cost_eur == null ? "Kein Strompreis hinterlegt" : formatEUR(event.net_estimated_cost_eur)}
+                  <div className="muted">
+                    Brutto {formatKwh(event.energy_kwh)} · Grundlast {formatBaselinePower(event.baseline_power_kw)} in der Ruhephase vor
+                    dem Ereignis · abgezogen {formatKwh(event.baseline_energy_kwh)}
+                  </div>
                 </p>
                 {event.linked_movements.length === 0 ? (
                   <p className="muted" style={{ marginTop: "0.5rem" }}>
@@ -502,7 +522,7 @@ export default function CropsPage() {
                   <option value="">Kein Ereignis</option>
                   {events.map((event) => (
                     <option key={event.event_key} value={event.event_key}>
-                      {formatBerlin(event.start_at)} · {formatKwh(event.energy_kwh)}
+                      {formatBerlin(event.start_at)} · netto {formatKwh(event.net_energy_kwh)}
                     </option>
                   ))}
                 </select>
