@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { sql, withTx } from "./db";
 import { consumptionDelta, costEur, finiteNumber, resolveEnergyKwh, round3 } from "./energy";
+import { detectPowerEvents, listMovements, summarizeMovements } from "./movements";
+import { loadEnergyPerTonne } from "./energy-stats";
 import { HttpError } from "./http";
 import { num } from "./format";
 import {
@@ -272,6 +274,25 @@ export async function saveSettings(price: number | null, unit: "eur" | "ct"): Pr
 
 const STALE_MS = 5 * 60_000;
 
+async function cropOverview(now: Date) {
+  const from = addBerlinDays(startOfBerlinDay(now), -30);
+  const movements = await listMovements({ from, to: addBerlinDays(startOfBerlinDay(now), 1) });
+  const events = await detectPowerEvents({
+    from,
+    to: addBerlinDays(startOfBerlinDay(now), 1),
+    minKw: 1,
+    gapMinutes: 30,
+    linkWindowMinutes: 180,
+  });
+  return {
+    empty: movements.length === 0 && events.length === 0,
+    summary: summarizeMovements(movements),
+    recent: movements.slice(0, 5),
+    latestEvent: events.at(-1) ?? null,
+    energy: (await loadEnergyPerTonne({})).overall,
+  };
+}
+
 export async function overview(now = new Date()) {
   const latest = await latestReading();
   const electrical = await latestElectricalReading();
@@ -297,6 +318,7 @@ export async function overview(now = new Date()) {
     electrical,
     ageMs,
     priceEurPerKwh: settings.priceEurPerKwh,
+    crops: await cropOverview(now),
     consumption: {
       heute: { kwh: periods.heute, costEur: costEur(periods.heute, settings.priceEurPerKwh) },
       gestern: { kwh: periods.gestern, costEur: costEur(periods.gestern, settings.priceEurPerKwh) },
