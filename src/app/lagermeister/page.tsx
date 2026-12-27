@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBerlin } from "@/lib/time";
-import { MOISTURE_DEFAULT, clampMoisture, formatMoisture, stepMoisture } from "@/lib/moisture-step";
+import { HOLD_DELAY_MS, HOLD_INTERVAL_MS, MOISTURE_DEFAULT, clampMoisture, formatMoisture, stepMoisture } from "@/lib/moisture-step";
 
 type Sample = {
   id: string;
@@ -74,8 +74,8 @@ function HoldButton({
         timer.current = window.setTimeout(() => {
           holding.current = true;
           onHoldStep();
-          interval.current = window.setInterval(onHoldStep, 280);
-        }, 380);
+          interval.current = window.setInterval(onHoldStep, HOLD_INTERVAL_MS);
+        }, HOLD_DELAY_MS);
       }}
       onPointerUp={() => {
         const wasHolding = holding.current;
