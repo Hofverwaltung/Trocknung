@@ -38,16 +38,33 @@
   color: #f7f0e4;
   border-color: #3a2c1e;
 }
-.lm-moisture {
+.lm-stepper {
   margin-top: 1rem;
-}
-.lm-moisture input {
-  width: 100%;
-  font-size: 2.6rem;
   text-align: center;
-  padding: 0.7rem 0.6rem;
-  border-radius: 18px;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.lm-stepper-main {
+  display: grid;
+  grid-template-columns: 4.6rem 1fr 4.6rem;
+  gap: 0.6rem;
+  align-items: center;
+  margin-top: 0.35rem;
+}
+.lm-stepper-main strong {
+  font-size: 2.8rem;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
+}
+.lm-step {
+  min-height: 4.4rem;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: white;
+  font-size: 2.2rem;
+  font-weight: 700;
+  touch-action: manipulation;
 }
 .lm-save {
   width: 100%;

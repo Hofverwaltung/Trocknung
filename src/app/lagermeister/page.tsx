@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatBerlin } from "@/lib/time";
+import { MOISTURE_DEFAULT, clampMoisture, formatMoisture, stepMoisture } from "@/lib/moisture-step";
 
 type Sample = {
   id: string;
@@ -22,6 +23,8 @@ const POINTS = [
   "Verladung",
 ] as const;
 
+const CROPS = ["Weizen", "Gerste", "Raps", "Roggen", "Mais", "Hafer", "Ackerbohnen"] as const;
+
 function localValue(date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
@@ -36,18 +39,73 @@ function localValue(date = new Date()): string {
   return `${bag.year}-${bag.month}-${bag.day}T${bag.hour}:${bag.minute}`;
 }
 
-function parseMoisture(value: string): number | null {
-  const parsed = Number(value.trim().replace(",", "."));
-  return Number.isFinite(parsed) ? parsed : null;
+function HoldButton({
+  label,
+  className,
+  onTap,
+  onHoldStep,
+}: {
+  label: string;
+  className?: string;
+  onTap: () => void;
+  onHoldStep: () => void;
+}) {
+  const timer = useRef<number | null>(null);
+  const interval = useRef<number | null>(null);
+  const holding = useRef(false);
+
+  const stop = () => {
+    if (timer.current != null) window.clearTimeout(timer.current);
+    if (interval.current != null) window.clearInterval(interval.current);
+    timer.current = null;
+    interval.current = null;
+  };
+
+  useEffect(() => stop, []);
+
+  return (
+    <button
+      type="button"
+      className={className}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        stop();
+        holding.current = false;
+        timer.current = window.setTimeout(() => {
+          holding.current = true;
+          onHoldStep();
+          interval.current = window.setInterval(onHoldStep, 280);
+        }, 380);
+      }}
+      onPointerUp={() => {
+        const wasHolding = holding.current;
+        stop();
+        holding.current = false;
+        if (!wasHolding) onTap();
+      }}
+      onPointerCancel={() => {
+        stop();
+        holding.current = false;
+      }}
+      onPointerLeave={() => {
+        stop();
+        holding.current = false;
+      }}
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {label}
+    </button>
+  );
 }
 
 export default function LagermeisterPage() {
   const [point, setPoint] = useState<string>("Trockner Ausgang");
   const [customPoint, setCustomPoint] = useState("");
   const [savedPoints, setSavedPoints] = useState<string[]>([]);
-  const [moisture, setMoisture] = useState("");
+  const [crop, setCrop] = useState<string>("Weizen");
+  const [customCrop, setCustomCrop] = useState("");
+  const [moisture, setMoisture] = useState(MOISTURE_DEFAULT);
   const [when, setWhen] = useState(localValue);
-  const [article, setArticle] = useState("");
   const [hl, setHl] = useState("");
   const [note, setNote] = useState("");
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -57,6 +115,7 @@ export default function LagermeisterPage() {
   const [banner, setBanner] = useState(false);
 
   const selectedPoint = point === "Sonstiger Punkt…" ? customPoint.trim() : point;
+  const selectedCrop = crop === "Sonstige…" ? customCrop.trim() : crop;
 
   const load = () => {
     void fetch("/api/moisture-samples?limit=20")
@@ -72,6 +131,19 @@ export default function LagermeisterPage() {
     load();
     const stored = window.localStorage.getItem("lagermeister-points");
     if (stored) setSavedPoints(JSON.parse(stored) as string[]);
+    const storedCrop = window.localStorage.getItem("lagermeister-crop");
+    if (storedCrop) {
+      if (CROPS.includes(storedCrop as (typeof CROPS)[number])) setCrop(storedCrop);
+      else {
+        setCrop("Sonstige…");
+        setCustomCrop(storedCrop);
+      }
+    }
+    const storedMoisture = window.localStorage.getItem("lagermeister-moisture");
+    if (storedMoisture != null && storedMoisture !== "") {
+      const parsed = Number(storedMoisture);
+      if (Number.isFinite(parsed)) setMoisture(clampMoisture(parsed));
+    }
     const standalone = window.matchMedia("(display-mode: standalone)").matches;
     setBanner(!standalone && window.localStorage.getItem("lagermeister-banner") !== "off");
     if ("serviceWorker" in navigator) {
@@ -84,21 +156,22 @@ export default function LagermeisterPage() {
     [savedPoints],
   );
 
+  const bump = (delta: number) => setMoisture((current) => stepMoisture(current, delta));
+
   const save = () => {
-    const value = parseMoisture(moisture);
     if (!selectedPoint) {
       setError("Bitte einen Probenahmepunkt wählen.");
       return;
     }
-    if (value == null || value < 0 || value > 50) {
-      setError("Feuchte muss zwischen 0 und 50 % liegen.");
+    if (!selectedCrop) {
+      setError("Bitte eine Kultur wählen.");
       return;
     }
     const payload = {
       sampling_point: selectedPoint,
-      moisture_percent: moisture,
+      moisture_percent: clampMoisture(moisture),
       sampled_at: when,
-      article_name: article,
+      article_name: selectedCrop,
       hectoliter_weight: hl,
       note,
     };
@@ -122,7 +195,8 @@ export default function LagermeisterPage() {
           setSavedPoints(next);
           window.localStorage.setItem("lagermeister-points", JSON.stringify(next));
         }
-        setMoisture("");
+        window.localStorage.setItem("lagermeister-crop", selectedCrop);
+        window.localStorage.setItem("lagermeister-moisture", String(clampMoisture(moisture)));
         setNote("");
         setWhen(localValue());
         setEditing(null);
@@ -143,9 +217,15 @@ export default function LagermeisterPage() {
       setPoint("Sonstiger Punkt…");
       setCustomPoint(sample.sampling_point);
     }
-    setMoisture(String(sample.moisture_percent).replace(".", ","));
+    if (sample.article_name && CROPS.includes(sample.article_name as (typeof CROPS)[number])) {
+      setCrop(sample.article_name);
+      setCustomCrop("");
+    } else if (sample.article_name) {
+      setCrop("Sonstige…");
+      setCustomCrop(sample.article_name);
+    }
+    setMoisture(clampMoisture(sample.moisture_percent));
     setWhen(localValue(new Date(sample.sampled_at)));
-    setArticle(sample.article_name ?? "");
     setHl(sample.hectoliter_weight == null ? "" : String(sample.hectoliter_weight).replace(".", ","));
     setNote(sample.note ?? "");
   };
@@ -233,16 +313,34 @@ export default function LagermeisterPage() {
           </label>
         ) : null}
 
-        <label className="lm-moisture">
-          Feuchtigkeit (%)
-          <input
-            inputMode="decimal"
-            value={moisture}
-            onChange={(event) => setMoisture(event.target.value)}
-            placeholder="14,5"
-            autoFocus
-          />
-        </label>
+        <div className="panel-head" style={{ marginTop: "1rem" }}>
+          <h2>Kultur</h2>
+        </div>
+        <div className="lm-points">
+          {CROPS.map((item) => (
+            <button key={item} type="button" className={crop === item ? "active" : undefined} onClick={() => setCrop(item)}>
+              {item}
+            </button>
+          ))}
+          <button type="button" className={crop === "Sonstige…" ? "active" : undefined} onClick={() => setCrop("Sonstige…")}>
+            Sonstige…
+          </button>
+        </div>
+        {crop === "Sonstige…" ? (
+          <label style={{ marginTop: "0.7rem" }}>
+            Eigene Kultur
+            <input value={customCrop} onChange={(event) => setCustomCrop(event.target.value)} />
+          </label>
+        ) : null}
+
+        <div className="lm-stepper">
+          <p className="muted">Feuchtigkeit</p>
+          <div className="lm-stepper-main">
+            <HoldButton label="−" className="lm-step" onTap={() => bump(-0.1)} onHoldStep={() => bump(-1)} />
+            <strong>{formatMoisture(moisture)} %</strong>
+            <HoldButton label="+" className="lm-step" onTap={() => bump(0.1)} onHoldStep={() => bump(1)} />
+          </div>
+        </div>
 
         <div className="form-grid" style={{ marginTop: "0.8rem" }}>
           <label>
@@ -255,12 +353,8 @@ export default function LagermeisterPage() {
         </div>
 
         <details style={{ marginTop: "0.8rem" }}>
-          <summary>Optional: Fruchtart, HL-Gewicht, Notiz</summary>
+          <summary>Optional: HL-Gewicht, Notiz</summary>
           <div className="form-grid" style={{ marginTop: "0.7rem" }}>
-            <label>
-              Fruchtart
-              <input value={article} onChange={(event) => setArticle(event.target.value)} placeholder="Weizen" />
-            </label>
             <label>
               HL-Gewicht (kg/hl)
               <input inputMode="decimal" value={hl} onChange={(event) => setHl(event.target.value)} />
@@ -292,11 +386,11 @@ export default function LagermeisterPage() {
             {samples.map((sample) => (
               <article className="lm-item" key={sample.id}>
                 <strong>
-                  {String(sample.moisture_percent).replace(".", ",")} % · {sample.sampling_point}
+                  {formatMoisture(sample.moisture_percent)} % · {sample.sampling_point}
+                  {sample.article_name ? ` · ${sample.article_name}` : ""}
                 </strong>
                 <p className="muted">
                   {formatBerlin(sample.sampled_at)}
-                  {sample.article_name ? ` · ${sample.article_name}` : ""}
                   {sample.note ? ` · ${sample.note}` : ""}
                 </p>
                 <div className="actions">
