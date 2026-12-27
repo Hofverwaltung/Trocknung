@@ -24,7 +24,7 @@ export async function POST(request: Request) {
         return json({ error: "Zu viele Anmeldeversuche. Bitte eine Minute warten." }, 429);
       }
       const body = await readJson(request, 4_000);
-      const password = typeof body.password === "string" ? body.password : "";
+      const password = typeof body.password === "string" ? body.password.trim() : "";
       if (!(await passwordMatches(password))) {
         return json({ error: "Passwort ist ungültig." }, 401);
       }

@@ -8,6 +8,11 @@ export function formatNumber(value: number | null | undefined, digits = 2): stri
   }).format(value);
 }
 
+export function formatTonnes(value: number | null | undefined, digits = 2): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, digits)} t`;
+}
+
 export function formatKwh(value: number | null | undefined, digits = 3): string {
   if (value == null || !Number.isFinite(value)) return "–";
   return `${formatNumber(value, digits)} kWh`;
@@ -16,6 +21,22 @@ export function formatKwh(value: number | null | undefined, digits = 3): string 
 export function formatKw(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "–";
   return `${formatNumber(value, 3)} kW`;
+}
+
+export function formatBaselinePower(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  if (Math.abs(value) < 1) return `${formatNumber(value * 1000, 0)} W`;
+  return `${formatNumber(value, 3)} kW`;
+}
+
+export function formatKwhPerTonne(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, 3)} kWh/t`;
+}
+
+export function formatEurPerTonne(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "–";
+  return `${formatNumber(value, 3)} €/t`;
 }
 
 export function formatEUR(value: number | null | undefined): string {

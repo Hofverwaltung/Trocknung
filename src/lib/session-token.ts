@@ -32,9 +32,18 @@ export function verifySession(token: string, secret: string, now = Date.now()): 
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+function requestIsHttps(request: Request): boolean {
+  const forwarded = request.headers.get("x-forwarded-proto") ?? "";
+  if (forwarded.split(",").some((part) => part.trim().toLowerCase() === "https")) return true;
+  if ((process.env.CURSOR_APP_ID?.trim() ?? "") !== "") return true;
+  try {
+    return new URL(request.url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function sessionCookie(token: string, request: Request, clear = false): string {
-  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
-  const secure = proto === "https" || new URL(request.url).protocol === "https:";
   const parts = [
     `${SESSION_COOKIE}=${clear ? "" : token}`,
     "Path=/",
@@ -42,6 +51,6 @@ export function sessionCookie(token: string, request: Request, clear = false): s
     "SameSite=Lax",
     `Max-Age=${clear ? 0 : SESSION_MAX_AGE}`,
   ];
-  if (secure) parts.push("Secure");
+  if (requestIsHttps(request)) parts.push("Secure");
   return parts.join("; ");
 }
